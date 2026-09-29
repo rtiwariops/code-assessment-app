@@ -652,9 +652,34 @@ int main(void) {
 
 interface CodeEditorProps {
   accessCode: string
+  problemId?: string
 }
 
-export default function CodeEditor({ accessCode }: CodeEditorProps) {
+interface CustomProblem {
+  id: string
+  title: string
+  prompt: string
+  difficulty: string
+  languages: string[]
+  templates: Record<string, string>
+}
+
+const COMMENT_PREFIX: Record<string, string> = { python: '#', terraform: '#' }
+const commentPrefix = (lang: string) => COMMENT_PREFIX[lang] || '//'
+
+// Build the starter code for a language: the hardcoded default problem, or a
+// manager-authored problem (prompt rendered as comments + optional starter).
+function templateFor(problem: CustomProblem | null, lang: string): string {
+  if (!problem) return CODE_TEMPLATES[lang] || ''
+  const pfx = commentPrefix(lang)
+  const promptComment = problem.prompt.split('\n').map((l) => `${pfx} ${l}`.trimEnd()).join('\n')
+  const starter = problem.templates?.[lang] || ''
+  return `${promptComment}\n\n${starter}`
+}
+
+export default function CodeEditor({ accessCode, problemId }: CodeEditorProps) {
+  const isCustom = !!problemId && problemId !== 'default'
+  const [problem, setProblem] = useState<CustomProblem | null>(null)
   const [language, setLanguage] = useState('python')
   const [code, setCode] = useState(CODE_TEMPLATES.python)
   const [output, setOutput] = useState('')
@@ -664,6 +689,23 @@ export default function CodeEditor({ accessCode }: CodeEditorProps) {
   const [execTime, setExecTime] = useState<number | null>(null)
   const editorRef = useRef<any>(null)
   const proctorRef = useRef<ProctoringCollector | null>(null)
+
+  // Load a manager-authored problem (if this assessment is for one) and seed the editor.
+  useEffect(() => {
+    if (!isCustom) return
+    let cancelled = false
+    fetch(`/api/problem/${problemId}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((p: CustomProblem | null) => {
+        if (cancelled || !p) return
+        setProblem(p)
+        const first = p.languages[0] || 'python'
+        setLanguage(first)
+        setCode(templateFor(p, first))
+      })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [problemId, isCustom])
 
   // Integrity/telemetry collector — starts when the assessment editor mounts,
   // captures tab-switch/focus/paste/copy/timing signals (soft, record-only).
@@ -676,7 +718,7 @@ export default function CodeEditor({ accessCode }: CodeEditorProps) {
 
   const handleLanguageChange = (newLang: string) => {
     setLanguage(newLang)
-    setCode(CODE_TEMPLATES[newLang] || '')
+    setCode(templateFor(problem, newLang))
     setOutput('')
     setExecTime(null)
     sendGAEvent('event', 'language_selected', { language: newLang })
@@ -719,7 +761,7 @@ export default function CodeEditor({ accessCode }: CodeEditorProps) {
       const response = await fetch('/api/submit', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ code, language, output, accessCode, telemetry }),
+        body: JSON.stringify({ code, language, output, accessCode, telemetry, problemId: problemId || 'default' }),
       })
 
       const result = await response.json()
@@ -759,7 +801,7 @@ export default function CodeEditor({ accessCode }: CodeEditorProps) {
                 onChange={(e) => handleLanguageChange(e.target.value)}
                 className="appearance-none bg-gray-700/50 text-white pl-4 pr-10 py-2 rounded-xl border border-gray-600/50 focus:outline-none focus:ring-2 focus:ring-purple-500/50 focus:border-purple-500/50 cursor-pointer transition-all hover:bg-gray-700"
               >
-                {LANGUAGES.map((lang) => (
+                {(problem ? LANGUAGES.filter((l) => problem.languages.includes(l.id)) : LANGUAGES).map((lang) => (
                   <option key={lang.id} value={lang.id}>
                     {lang.icon} {lang.name}
                   </option>
@@ -774,8 +816,8 @@ export default function CodeEditor({ accessCode }: CodeEditorProps) {
 
             {/* Problem Badge */}
             <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 bg-gradient-to-r from-purple-500/10 to-blue-500/10 rounded-lg border border-purple-500/20">
-              <span className="text-purple-400 text-sm font-medium">Running Average</span>
-              <span className="px-2 py-0.5 bg-green-500/20 text-green-400 text-xs rounded-full">Easy</span>
+              <span className="text-purple-400 text-sm font-medium">{problem ? problem.title : 'Running Average'}</span>
+              <span className="px-2 py-0.5 bg-green-500/20 text-green-400 text-xs rounded-full capitalize">{problem ? problem.difficulty : 'Easy'}</span>
             </div>
           </div>
 

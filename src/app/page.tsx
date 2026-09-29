@@ -6,24 +6,29 @@ import { sendGAEvent } from '@next/third-parties/google'
 
 const CodeEditor = dynamic(() => import('@/components/CodeEditor'), { ssr: false })
 
-const VALID_ACCESS_CODES = ['HIRE2024', 'MAXHIRE', 'CODETEST', 'ASSESS123']
-
 export default function CodeAssessmentPage() {
   const [accessCode, setAccessCode] = useState('')
+  const [problemId, setProblemId] = useState('default')
   const [isAuthenticated, setIsAuthenticated] = useState(false)
   const [error, setError] = useState('')
   const [isLoading, setIsLoading] = useState(true)
+  const [submitting, setSubmitting] = useState(false)
 
   useEffect(() => {
     const savedCode = localStorage.getItem('code-assessment-auth')
-    if (savedCode && VALID_ACCESS_CODES.includes(savedCode.toUpperCase())) {
+    if (savedCode) {
       setAccessCode(savedCode)
+      setProblemId(localStorage.getItem('code-assessment-problem') || 'default')
       setIsAuthenticated(true)
+    } else {
+      // Prefill from a manager-shared ?code= link
+      const c = new URLSearchParams(window.location.search).get('code')
+      if (c) setAccessCode(c.toUpperCase())
     }
     setIsLoading(false)
   }, [])
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setError('')
     const normalizedCode = accessCode.trim().toUpperCase()
@@ -31,19 +36,32 @@ export default function CodeAssessmentPage() {
       setError('Please enter an access code')
       return
     }
-    if (VALID_ACCESS_CODES.includes(normalizedCode)) {
-      localStorage.setItem('code-assessment-auth', normalizedCode)
-      sendGAEvent('event', 'assessment_started', { access_code: normalizedCode })
-      setIsAuthenticated(true)
-    } else {
-      setError('Invalid access code')
+    setSubmitting(true)
+    try {
+      const res = await fetch(`/api/resolve-code?code=${encodeURIComponent(normalizedCode)}`)
+      const data = await res.json()
+      if (data.valid) {
+        localStorage.setItem('code-assessment-auth', normalizedCode)
+        localStorage.setItem('code-assessment-problem', data.problemId || 'default')
+        setProblemId(data.problemId || 'default')
+        sendGAEvent('event', 'assessment_started', { access_code: normalizedCode })
+        setIsAuthenticated(true)
+      } else {
+        setError('Invalid access code')
+      }
+    } catch {
+      setError('Could not verify access code. Please try again.')
+    } finally {
+      setSubmitting(false)
     }
   }
 
   const handleLogout = () => {
     localStorage.removeItem('code-assessment-auth')
+    localStorage.removeItem('code-assessment-problem')
     setIsAuthenticated(false)
     setAccessCode('')
+    setProblemId('default')
   }
 
   if (isLoading) {
@@ -93,7 +111,7 @@ export default function CodeAssessmentPage() {
             </div>
           </div>
         </header>
-        <CodeEditor accessCode={accessCode} />
+        <CodeEditor accessCode={accessCode} problemId={problemId} />
       </div>
     )
   }

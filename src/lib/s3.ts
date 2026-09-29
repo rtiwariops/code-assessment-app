@@ -1,10 +1,10 @@
 import { S3Client, PutObjectCommand, GetObjectCommand, ListObjectsV2Command } from '@aws-sdk/client-s3'
 
-const s3Client = new S3Client({
+export const s3Client = new S3Client({
   region: process.env.AWS_REGION || 'us-west-2'
 })
 
-const BUCKET_NAME = process.env.S3_BUCKET_NAME || 'maximizehire-uploads-dev'
+export const BUCKET_NAME = process.env.S3_BUCKET_NAME || 'maximizehire-uploads-dev'
 
 interface UploadOptions {
   key: string

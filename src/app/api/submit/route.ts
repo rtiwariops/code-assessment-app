@@ -134,7 +134,7 @@ function computeRisk(
 
 export async function POST(request: Request) {
   try {
-    const { code, language, output, accessCode, telemetry } = await request.json()
+    const { code, language, output, accessCode, telemetry, problemId } = await request.json()
 
     if (!code || !language) {
       return NextResponse.json(
@@ -155,6 +155,7 @@ export async function POST(request: Request) {
       language,
       output: output || '',
       accessCode: accessCode || 'unknown',
+      problemId: problemId || 'default',
       timestamp: new Date().toISOString(),
       ip,
       userAgent: request.headers.get('user-agent') || 'unknown',
@@ -173,6 +174,7 @@ export async function POST(request: Request) {
       contentType: 'application/json',
       metadata: {
         'access-code': accessCode || 'unknown',
+        'problem-id': problemId || 'default',
         'language': language,
         'risk-score': riskScore,
         'tab-switches': String(telemetry?.tabSwitches ?? 0),

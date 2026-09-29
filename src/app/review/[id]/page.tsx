@@ -27,11 +27,13 @@ interface Submission {
   telemetry?: Telemetry | null
   integrity?: { aiLikelihood: number; reasoning: string } | null
   riskScore?: 'low' | 'medium' | 'high'
+  problemId?: string
 }
 
 export default function ReviewPage() {
   const params = useParams()
   const [submission, setSubmission] = useState<Submission | null>(null)
+  const [problemTitle, setProblemTitle] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
@@ -43,6 +45,15 @@ export default function ReviewPage() {
 
         if (data.success) {
           setSubmission(data.submission)
+          const pid = data.submission?.problemId
+          if (pid && pid !== 'default') {
+            fetch(`/api/problem/${pid}`)
+              .then((r) => (r.ok ? r.json() : null))
+              .then((p) => p && setProblemTitle(p.title))
+              .catch(() => {})
+          } else {
+            setProblemTitle('Running Average (default)')
+          }
         } else {
           setError(data.error || 'Submission not found')
         }
@@ -108,6 +119,10 @@ export default function ReviewPage() {
 
       <main className="max-w-6xl mx-auto px-6 py-8">
         {/* Metadata */}
+        <div className="bg-gray-800 rounded-lg p-4 border border-gray-700 mb-4">
+          <p className="text-gray-400 text-sm mb-1">Problem</p>
+          <p className="text-white font-semibold">{problemTitle || '…'}</p>
+        </div>
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
           <div className="bg-gray-800 rounded-lg p-4 border border-gray-700">
             <p className="text-gray-400 text-sm mb-1">Language</p>
