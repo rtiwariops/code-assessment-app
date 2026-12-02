@@ -16,10 +16,14 @@ function clientIp(request: NextRequest): string {
 }
 
 export function proxy(request: NextRequest) {
-  if (allowedIps.includes(clientIp(request))) {
+  const ip = clientIp(request)
+  if (allowedIps.includes(ip)) {
     return NextResponse.next()
   }
-  return new NextResponse('Forbidden', { status: 403 })
+  return new NextResponse(`Forbidden (${ip || 'unknown IP'})`, {
+    status: 403,
+    headers: { 'x-ip-seen': ip, 'x-ip-allowlist-size': String(allowedIps.length) },
+  })
 }
 
 export const config = {
